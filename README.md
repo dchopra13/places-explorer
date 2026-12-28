@@ -41,7 +41,7 @@ You need Node 20.12 or newer. All three services have a free tier.
 7. `npm run dev` and open http://localhost:3000
 
 ## Deploy
-Import the repository at https://vercel.com/new and add the variables from `.env.example`. With a Maps Demo Key set `DAILY_QUERY_CAP=20`: each question uses up to 4 of its roughly 100 daily route calls.
+Import the repository at https://vercel.com/new and add the variables from `.env.example`. With a Maps Demo Key set `DAILY_QUERY_CAP=25`: each question uses up to 4 of its roughly 100 daily route calls.
 
 ## Scripts
 | Command | What it does |
