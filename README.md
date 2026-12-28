@@ -69,7 +69,7 @@ Import the repository at https://vercel.com/new and add the variables from `.env
 ```
 
 ## Evaluation
-1. With the app running, `npm run eval` sends 20 queries (about 5 minutes, paced for the free tier). Each reply is scored on its constraints (area, travel limit, open now, price, mode, kind of place) and on grounding.
+1. With the app running, `npm run eval` sends 20 queries (about 5 minutes, paced for the free tier). Add `-- --limit 5` and later `-- --continue` to split it across days. Each reply is scored on its constraints (area, travel limit, open now, price, mode, kind of place) and on grounding.
 2. Open `evals/labels.csv` and grade the `relevance` column: 0 bad, 1 ok, 2 great.
 3. `npm run tune` tries 969 weight combinations and compares them by NDCG@3, including on queries it did not see.
 

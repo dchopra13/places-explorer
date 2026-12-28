@@ -1,5 +1,7 @@
 // Runs the 20 queries in evals/queries.json against your running app and scores them automatically.
 // Start the app first (npm run dev), then in another terminal: npm run eval
+// To split a run across days: npm run eval -- --limit 5, then later npm run eval -- --continue
+// (keeps finished queries, runs the missing ones and any whose tool call failed).
 // Writes evals/report.md (summary), results.csv (one row per query), results.json (full traces)
 // and labels.csv (every place Google returned, for you to grade 0/1/2 before `npm run tune`).
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -12,9 +14,16 @@ const BASE = process.env.BASE_URL ?? "http://localhost:3000";
 const DELAY_MS = Number(process.env.EVAL_DELAY_MS ?? 15_000);
 const LABELS = "evals/labels.csv";
 
-type Result = { query: EvalQuery; response?: ChatResponse; fails: string[] };
+type Result = { query: EvalQuery; response?: ChatResponse; fails: string[]; ranAt: string };
+
+const RESULTS = "evals/results.json";
+const args = process.argv.slice(2);
+const LIMIT = args.includes("--limit") ? Number(args[args.indexOf("--limit") + 1]) : Infinity;
+if (Number.isNaN(LIMIT)) throw new Error("--limit needs a number");
+const finished = (r?: Result) => Boolean(r?.response && r.response.toolCalls.every((t) => t.ok));
 
 async function ask(query: EvalQuery): Promise<Result> {
+  const ranAt = new Date().toISOString();
   try {
     const res = await fetch(`${BASE}/api/chat`, {
       method: "POST",
@@ -22,28 +31,32 @@ async function ask(query: EvalQuery): Promise<Result> {
       body: JSON.stringify({ messages: [{ role: "user", content: query.q }], sessionId: "eval" }),
     });
     const data = (await res.json()) as ChatResponse;
-    if (!res.ok) return { query, fails: [`HTTP ${res.status}: ${data.error}`] };
-    return { query, response: data, fails: runChecks(query.checks, data) };
+    if (!res.ok) return { query, ranAt, fails: [`HTTP ${res.status}: ${data.error}`] };
+    return { query, ranAt, response: data, fails: runChecks(query.checks, data) };
   } catch (e) {
-    return { query, fails: [`request failed: ${(e as Error).message}`] };
+    return { query, ranAt, fails: [`request failed: ${(e as Error).message}`] };
   }
 }
 
 async function main() {
   const queries = JSON.parse(readFileSync("evals/queries.json", "utf8")) as EvalQuery[];
-  const results: Result[] = [];
-  for (const [i, query] of queries.entries()) {
-    const wait = new Promise((r) => setTimeout(r, i < queries.length - 1 ? DELAY_MS : 0));
+  const earlier: Result[] = args.includes("--continue") && existsSync(RESULTS) ? JSON.parse(readFileSync(RESULTS, "utf8")) : [];
+  const done = new Map(earlier.map((r) => [r.query.id, r]));
+  const todo = queries.filter((q) => !finished(done.get(q.id))).slice(0, LIMIT);
+  for (const [i, query] of todo.entries()) {
+    const wait = new Promise((r) => setTimeout(r, i < todo.length - 1 ? DELAY_MS : 0));
     const r = await ask(query);
-    results.push(r);
+    done.set(query.id, r);
     console.log(`${r.fails.length ? "FAIL" : "pass"} ${query.id} ${query.q}${r.fails.map((f) => `\n       ${f}`).join("")}`);
     if (i === 0 && !r.response) throw new Error("The first request failed. Is the app running, and does npm run check pass?");
     await wait;
   }
+  const results = queries.flatMap((q) => done.get(q.id) ?? []);
+  const days = [...new Set(results.map((r) => r.ranAt.slice(0, 10)))].sort();
 
   const ok = results.filter((r) => r.response);
 
-  writeFileSync("evals/results.json", JSON.stringify(results, null, 2));
+  writeFileSync(RESULTS, JSON.stringify(results, null, 2));
   writeFileSync("evals/results.csv", [
     "id,query,expectation,auto_pass,failed_checks,grounded,claims,ungrounded,tools,picks,latency_ms,reply,pass_manual",
     ...results.map(({ query, response: r, fails }) => [
@@ -73,7 +86,7 @@ async function main() {
   const pct = (a: number, b: number) => (b ? `${((100 * a) / b).toFixed(1)}%` : "n/a");
   const report = `# Eval report
 
-Run: ${new Date().toISOString()} against ${BASE}
+Run on ${days.join(" and ")} against ${BASE}${results.length < queries.length ? `\n\n**Partial: ${results.length} of ${queries.length} queries so far.**` : ""}
 
 | Metric | Result |
 |---|---|
