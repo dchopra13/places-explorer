@@ -1,0 +1,20 @@
+[
+  {
+    "name": "REPLACE: a real place you like",
+    "city": "Bengaluru",
+    "area": "REPLACE: neighbourhood",
+    "category": "cafe",
+    "vibe_tags": ["quiet", "good wifi"],
+    "liked": true,
+    "note": "REPLACE: write 2 to 3 sentences in your own words: what it is, the vibe, best time to go, price feel, what you liked or disliked."
+  },
+  {
+    "name": "REPLACE: a place you did not like",
+    "city": "Bengaluru",
+    "area": "REPLACE: neighbourhood",
+    "category": "restaurant",
+    "vibe_tags": ["loud"],
+    "liked": false,
+    "note": "REPLACE: why it did not work for you."
+  }
+]

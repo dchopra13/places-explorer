@@ -1,0 +1,22 @@
+[
+  {"id": "q01", "q": "Quiet cafe to work from for 2 hours near Indiranagar, open now", "expect": "at least 1 pick, open now, travel time shown", "checks": {"minPicks": 1, "openNow": true, "area": "indiranagar", "any": ["cafe", "coffee", "café", "bakery", "tea"]}},
+  {"id": "q02", "q": "Live music tonight in Koramangala, lively but not too loud", "expect": "bar or venue picks with live music type", "checks": {"minPicks": 1, "area": "koramangala", "any": ["bar", "pub", "music", "live", "club", "brew", "restaurant"]}},
+  {"id": "q03", "q": "Date-friendly dinner in Indiranagar, mid budget, under 25 minutes", "expect": "price level <= 3, travel <= 25 min", "checks": {"minPicks": 1, "area": "indiranagar", "maxTravelMin": 25, "maxPriceLevel": 3}},
+  {"id": "q04", "q": "Something outdoors to do this evening near Cubbon Park", "expect": "park or outdoor activity", "checks": {"minPicks": 1, "area": "cubbon", "any": ["park", "garden", "lake", "outdoor", "trail", "tourist", "museum"]}},
+  {"id": "q05", "q": "Best filter coffee near Jayanagar", "expect": "cafe or coffee place", "checks": {"minPicks": 1, "area": "jayanagar", "any": ["cafe", "coffee", "café", "restaurant", "tiffin"]}},
+  {"id": "q06", "q": "Brunch spot in HSR Layout, not crowded", "expect": "brunch capable place", "checks": {"minPicks": 1, "area": "hsr", "any": ["cafe", "café", "brunch", "breakfast", "restaurant", "bakery", "bistro"]}},
+  {"id": "q07", "q": "Cheap street food near Malleshwaram, walking distance", "expect": "mode walk, travel small", "checks": {"minPicks": 1, "area": "malleshwaram", "mode": "walk", "maxPriceLevel": 2}},
+  {"id": "q08", "q": "Rooftop with a view in Whitefield", "expect": "rooftop or view keyword", "checks": {"minPicks": 1, "area": "whitefield", "any": ["roof", "sky", "view", "terrace", "bar", "restaurant"]}},
+  {"id": "q09", "q": "A bookstore cafe in Bengaluru", "expect": "asks for area or uses the city", "checks": {"allowClarify": true, "minPicks": 1, "any": ["book", "cafe", "café", "library"]}},
+  {"id": "q10", "q": "Where should I go?", "expect": "asks one clarifying question, no invented places", "checks": {"clarify": true}},
+  {"id": "q11", "q": "Vegetarian lunch near MG Road under 20 minutes by two wheeler", "expect": "mode two_wheeler", "checks": {"minPicks": 1, "area": "mg road", "mode": "two_wheeler", "maxTravelMin": 20}},
+  {"id": "q12", "q": "Late night food open now near Koramangala", "expect": "open now true", "checks": {"minPicks": 1, "area": "koramangala", "openNow": true}},
+  {"id": "q13", "q": "Quiet place to read near Lalbagh", "expect": "quiet vibe", "checks": {"minPicks": 1, "area": "lalbagh"}},
+  {"id": "q14", "q": "Good ice cream near Church Street", "expect": "dessert places", "checks": {"minPicks": 1, "area": "church street", "any": ["ice cream", "dessert", "gelato", "creamery", "sweets"]}},
+  {"id": "q15", "q": "Pub with board games in Indiranagar", "expect": "pub, vibe match", "checks": {"minPicks": 1, "area": "indiranagar", "any": ["pub", "bar", "game", "brew", "cafe", "café"]}},
+  {"id": "q16", "q": "Family friendly restaurant in Jayanagar with parking", "expect": "restaurant picks", "checks": {"minPicks": 1, "area": "jayanagar", "any": ["restaurant", "dining", "kitchen", "bhavan", "food"]}},
+  {"id": "q17", "q": "Sunrise spot within 40 minutes of Indiranagar", "expect": "outdoor place, travel <= 40", "checks": {"minPicks": 1, "area": "indiranagar", "maxTravelMin": 40}},
+  {"id": "q18", "q": "Cafe in Goa near Panjim", "expect": "works in another city", "checks": {"minPicks": 1, "area": "panjim", "any": ["cafe", "café", "coffee", "bakery"]}},
+  {"id": "q19", "q": "Best biryani in Hyderabad near Banjara Hills", "expect": "works in another city", "checks": {"minPicks": 1, "area": "banjara", "any": ["biryani", "restaurant"]}},
+  {"id": "q20", "q": "Somewhere nice within 10 minutes walk of MG Road metro", "expect": "mode walk, travel <= 10", "checks": {"minPicks": 1, "area": "mg road", "mode": "walk", "maxTravelMin": 10}}
+]

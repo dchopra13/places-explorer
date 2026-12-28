@@ -1,0 +1,33 @@
+{
+  "name": "places-explorer",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "check": "tsx --env-file=.env.local scripts/check.ts",
+    "seed": "tsx --env-file=.env.local scripts/seed.ts",
+    "eval": "tsx --env-file=.env.local scripts/eval.ts",
+    "mcp": "tsx --env-file=.env.local mcp/server.ts",
+    "tune": "tsx scripts/tune.ts",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@google/genai": "3.12.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@supabase/supabase-js": "2.119.2",
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3"
+  }
+}

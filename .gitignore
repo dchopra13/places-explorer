@@ -1,0 +1,12 @@
+node_modules
+.next
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+next-env.d.ts
+evals/results.csv
+evals/results.json
+evals/labels.csv
+data/my_notes.json
+AGENTS.md
