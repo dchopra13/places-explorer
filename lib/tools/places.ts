@@ -27,6 +27,11 @@ type RawPlace = {
   googleMapsUri?: string; editorialSummary?: { text: string }; primaryTypeDisplayName?: { text: string };
 };
 
+function box(lat: number, lng: number, radiusM: number) {
+  const dLat = radiusM / 111_320, dLng = dLat / Math.max(0.1, Math.cos((lat * Math.PI) / 180));
+  return { low: { latitude: lat - dLat, longitude: lng - dLng }, high: { latitude: lat + dLat, longitude: lng + dLng } };
+}
+
 export async function searchPlaces(args: {
   query: string; lat?: number; lng?: number; radiusM?: number; openNow?: boolean; maxResults?: number;
 }): Promise<Place[]> {
@@ -41,8 +46,9 @@ export async function searchPlaces(args: {
       textQuery: args.query,
       pageSize: args.maxResults ?? CONFIG.maxCandidates,
       openNow: args.openNow || undefined,
-      locationBias: args.lat !== undefined && args.lng !== undefined
-        ? { circle: { center: { latitude: args.lat, longitude: args.lng }, radius: Math.min(args.radiusM ?? 5000, 50000) } }
+      // A hard limit, not a bias: with a bias Google fills the list with famous places far beyond the travel limit.
+      locationRestriction: args.lat !== undefined && args.lng !== undefined
+        ? { rectangle: box(args.lat, args.lng, args.radiusM ?? 5000) }
         : undefined,
     }),
     signal: AbortSignal.timeout(10_000),

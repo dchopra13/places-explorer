@@ -45,7 +45,7 @@ export async function recommendPlaces(input: RecommendInput, onTrace?: (t: Ranki
   }
 
   // 2. Live search (facts come from Google, never from the model).
-  const radiusM = Math.max(1500, maxMin * CONFIG.speed[mode]);
+  const radiusM = Math.max(500, maxMin * CONFIG.speed[mode]);
   const textQuery = [input.query, input.vibe].filter(Boolean).join(" ");
   let candidates = await searchPlaces({ query: textQuery, lat: origin.lat, lng: origin.lng, radiusM, openNow: input.openNow });
   if (typeof input.maxPriceLevel === "number") {

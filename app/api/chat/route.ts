@@ -38,9 +38,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Send at least one user message." }, { status: 400 });
     }
 
+    const home = process.env.HOME_CITY?.trim();
+    const base = home && !body.location
+      ? `${SYSTEM}\n- The user is usually in ${home}. When they name an area without a city, pass "${home}" as the city. A city alone is not enough to search: still ask for an area if they gave no place at all.`
+      : SYSTEM;
     const system = body.location
       ? `${SYSTEM}\n\nThe user's current coordinates are lat ${body.location.lat}, lng ${body.location.lng}. Pass them to recommend_places unless the user names an area.`
-      : SYSTEM;
+      : base;
 
     const contents: Content[] = history.map((m) => ({ role: m.role === "user" ? "user" : "model", parts: [{ text: m.content }] }));
     const toolCalls: { name: string; input: unknown; ok: boolean }[] = [];
