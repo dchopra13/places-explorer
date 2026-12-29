@@ -44,14 +44,25 @@ export async function recommendPlaces(input: RecommendInput, onTrace?: (t: Ranki
     return { picks: [], tasteContext: [], error: input.area ? `Could not find the area "${input.area}".` : "I need a location: an area name or the user's coordinates." };
   }
 
+  // Search near the origin. If every place found is beyond the travel limit, search once more strictly inside it.
+  const near = await searchAndRank(input, origin, mode, maxMin, false);
+  const best = near.tooFar ? await searchAndRank(input, origin, mode, maxMin, true) : near;
+  if (best.trace) onTrace?.(best.trace);
+  return best.result;
+}
+
+async function searchAndRank(
+  input: RecommendInput, origin: { lat: number; lng: number; label: string }, mode: TravelMode, maxMin: number, strict: boolean
+): Promise<{ result: RecommendResult; trace?: RankingTrace; tooFar?: boolean }> {
   // 2. Live search (facts come from Google, never from the model).
-  const radiusM = Math.max(500, maxMin * CONFIG.speed[mode]);
+  // The strict area is half as wide: roads wind and traffic is slow, so its edge should really be reachable in time.
+  const radiusM = Math.max(500, maxMin * CONFIG.speed[mode] * (strict ? 0.5 : 1));
   const textQuery = [input.query, input.vibe].filter(Boolean).join(" ");
-  let candidates = await searchPlaces({ query: textQuery, lat: origin.lat, lng: origin.lng, radiusM, openNow: input.openNow });
+  let candidates = await searchPlaces({ query: textQuery, lat: origin.lat, lng: origin.lng, radiusM, strict, openNow: input.openNow });
   if (typeof input.maxPriceLevel === "number") {
     candidates = candidates.filter((p) => p.priceLevel === undefined || p.priceLevel <= input.maxPriceLevel!);
   }
-  if (candidates.length === 0) return { origin, picks: [], tasteContext: [], note: "No places matched. Try a wider area or fewer constraints." };
+  if (candidates.length === 0) return { result: { origin, picks: [], tasteContext: [], note: "No places matched. Try a wider area or fewer constraints." } };
 
   // 3. In parallel: your past ratings, and embeddings + RAG over your notes.
   const vibeText = [input.query, input.vibe].filter(Boolean).join(". ");
@@ -90,17 +101,19 @@ export async function recommendPlaces(input: RecommendInput, onTrace?: (t: Ranki
   });
 
   const picked = new Set(picks.map((p) => p.id));
-  onTrace?.({
+  const trace: RankingTrace = {
     weights: CONFIG.weights, maxTravelMin: maxMin, mode,
     candidates: scorable.map((c) => ({
       id: c.id, name: c.place.name, type: c.place.type, rating: c.place.rating, travelMin: c.travelMin,
       travelEstimated: c.travelEstimated, disliked: c.disliked, parts: c.parts, picked: picked.has(c.id),
     })),
-  });
-
+  };
   return {
-    origin, picks, tasteContext: taste.notes.slice(0, 3),
-    note: picks.length === 0 ? "Places were found but none are within the travel-time limit." : undefined,
+    trace, tooFar: scorable.every((c) => c.travelMin > maxMin),
+    result: {
+      origin, picks, tasteContext: taste.notes.slice(0, 3),
+      note: picks.length === 0 ? "Places were found but none are within the travel-time limit." : undefined,
+    },
   };
 }
 

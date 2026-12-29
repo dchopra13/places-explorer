@@ -27,13 +27,22 @@ type RawPlace = {
   googleMapsUri?: string; editorialSummary?: { text: string }; primaryTypeDisplayName?: { text: string };
 };
 
+// A bias prefers nearby places but can still return famous ones far away. "strict" returns nothing outside the area.
+function area(a: { lat?: number; lng?: number; radiusM?: number; strict?: boolean }) {
+  if (a.lat === undefined || a.lng === undefined) return {};
+  const radius = Math.min(a.radiusM ?? 5000, 50000);
+  return a.strict
+    ? { locationRestriction: { rectangle: box(a.lat, a.lng, radius) } }
+    : { locationBias: { circle: { center: { latitude: a.lat, longitude: a.lng }, radius } } };
+}
+
 function box(lat: number, lng: number, radiusM: number) {
   const dLat = radiusM / 111_320, dLng = dLat / Math.max(0.1, Math.cos((lat * Math.PI) / 180));
   return { low: { latitude: lat - dLat, longitude: lng - dLng }, high: { latitude: lat + dLat, longitude: lng + dLng } };
 }
 
 export async function searchPlaces(args: {
-  query: string; lat?: number; lng?: number; radiusM?: number; openNow?: boolean; maxResults?: number;
+  query: string; lat?: number; lng?: number; radiusM?: number; strict?: boolean; openNow?: boolean; maxResults?: number;
 }): Promise<Place[]> {
   const res = await fetch("https://places.googleapis.com/v1/places:searchText", {
     method: "POST",
@@ -46,10 +55,7 @@ export async function searchPlaces(args: {
       textQuery: args.query,
       pageSize: args.maxResults ?? CONFIG.maxCandidates,
       openNow: args.openNow || undefined,
-      // A hard limit, not a bias: with a bias Google fills the list with famous places far beyond the travel limit.
-      locationRestriction: args.lat !== undefined && args.lng !== undefined
-        ? { rectangle: box(args.lat, args.lng, args.radiusM ?? 5000) }
-        : undefined,
+      ...area(args),
     }),
     signal: AbortSignal.timeout(10_000),
   });
