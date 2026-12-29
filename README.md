@@ -73,7 +73,18 @@ Import the repository at https://vercel.com/new and add the variables from `.env
 2. Open `evals/labels.csv` and grade the `relevance` column: 0 bad, 1 ok, 2 great.
 3. `npm run tune` tries 969 weight combinations and compares them by NDCG@3, including on queries it did not see.
 
-Results from my run: _copy the table from `evals/report.md`, and the one from `evals/tuning.md`_
+Results of the first full run (28 and 29 December 2026, details in `evals/report.md` and `evals/tuning.md`):
+
+| | Result |
+|---|---|
+| Queries passing every check | 18 of 20 |
+| Factual claims matching tool results | 161 of 161 |
+| Median latency | 7.0 s |
+| Ranking quality with current weights (NDCG@3) | 0.757 |
+| Best tuned weights, on held-out queries | 0.755 |
+
+- The two failures were location bugs, fixed after this run: an area name that matched another city, and searches that returned famous places far beyond the travel limit. The full set has not been run again since.
+- Tuning gave no gain on held-out queries, so the original weights were kept. The 106 places were graded by an AI model, not by a person.
 
 ## Limits
 - "Open now" only; no booking.

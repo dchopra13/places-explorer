@@ -1,5 +1,6 @@
 // Finds ranking weights that best match your own judgement, using the last eval run.
-// 1. npm run eval   2. fill the relevance column in evals/labels.csv (0 = bad, 1 = ok, 2 = great)   3. npm run tune
+// 1. npm run eval   2. fill the relevance column in evals/labels.csv (0 = bad, 1 = ok, 2 = great)
+//    and optionally graded_by, which is shown in the report   3. npm run tune
 // It tries 969 weight combinations. No API calls: the factor scores were saved by the eval.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { CONFIG } from "../lib/config";
@@ -10,10 +11,13 @@ const MIN_QUERIES = 5;
 function main() {
   if (!existsSync("evals/results.json") || !existsSync("evals/labels.csv")) throw new Error("Run npm run eval first.");
   const labels: Record<string, Record<string, number>> = {};
+  const graders: Record<string, number> = {};
   for (const r of parseCsv(readFileSync("evals/labels.csv", "utf8"))) {
     const v = r.relevance.trim();
     if (v === "") continue;
     if (!["0", "1", "2"].includes(v)) throw new Error(`Relevance must be 0, 1 or 2, got "${v}" for ${r.name}.`);
+    const by = r.graded_by?.trim() || "a person (no name given)";
+    graders[by] = (graders[by] ?? 0) + 1;
     (labels[r.query_id] ??= {})[r.place_id] = Number(v);
   }
   const results = JSON.parse(readFileSync("evals/results.json", "utf8")) as { query: EvalQuery; response?: ChatResponse }[];
@@ -32,6 +36,8 @@ function main() {
   const report = `# Weight tuning report
 
 Run: ${new Date().toISOString()}, ${queries.length} usable queries of ${all.length} (${all.length - queries.length} skipped: not fully graded, or all grades equal)
+
+Graded by: ${Object.entries(graders).map(([who, n]) => `${who} (${n} places)`).join(", ")}
 
 | | Weights | NDCG@3 |
 |---|---|---|

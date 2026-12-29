@@ -75,7 +75,7 @@ async function main() {
       .sort((a, b) => (a.id < b.id ? -1 : 1))
       .map((c) => ({ query_id: query.id, query: query.q, place_id: c.id, name: c.name, type: c.type, rating: c.rating, travel_min: c.travelMin, relevance: "" }));
   });
-  const cols = ["query_id", "query", "place_id", "name", "type", "rating", "travel_min", "relevance"] as const;
+  const cols = ["query_id", "query", "place_id", "name", "type", "rating", "travel_min", "relevance", "graded_by"] as const;
   writeFileSync(LABELS, [cols.join(","), ...[...old, ...fresh].map((r) => cols.map((c) => csvCell((r as Record<string, unknown>)[c])).join(","))].join("\n"));
 
   const passed = results.filter((r) => r.fails.length === 0).length;
