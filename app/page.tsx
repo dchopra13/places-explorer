@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { startRecording } from "../lib/recorder";
 
 type Pick = {
   id: string; name: string; address: string; rating?: number; ratingCount?: number; priceLevel?: number;
@@ -22,15 +23,15 @@ function Rich({ text }: { text: string }) {
   return <>{text.replace(/^\s*[*-] /gm, "• ").split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part))}</>;
 }
 
-// Why dictation stopped, in words the user can act on.
+// Microphone problems, in words the user can act on.
 const MIC_ERRORS: Record<string, string> = {
   "not-allowed": "Microphone access is blocked. Click the icon next to the web address, allow the microphone, then reload the page.",
-  "service-not-allowed": "This browser does not allow speech recognition here. Open the site in Chrome or Edge.",
+  "NotAllowedError": "Microphone access is blocked. Click the icon next to the web address, allow the microphone, then reload the page.",
   "audio-capture": "No microphone was found. Check that one is connected and chosen in your system settings.",
-  "network": "This browser could not reach its speech service. Open the site in Chrome or Edge and check your connection.",
+  "NotFoundError": "No microphone was found. Check that one is connected and chosen in your system settings.",
   "no-speech": "I did not hear anything. Check the right microphone is selected, then try again.",
-  "language-not-supported": "This browser does not support English (India) dictation. Try Chrome.",
 };
+const MAX_RECORDING_S = 60;
 
 export default function Home() {
   const [messages, setMessages] = useState<Msg[]>([]);
@@ -40,7 +41,9 @@ export default function Home() {
   const [loc, setLoc] = useState<{ lat: number; lng: number } | null>(null);
   const [listening, setListening] = useState(false);
   const [voiceOk, setVoiceOk] = useState(false);
-  const [ready, setReady] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const recorder = useRef<Awaited<ReturnType<typeof startRecording>> | null>(null);
+  const speechBlocked = useRef(false);
   const [prefs, setPrefs] = useState<Prefs | null>(null);
   const [rated, setRated] = useState<Record<string, boolean>>({});
   const [accessCode, setAccessCode] = useState("");
@@ -50,10 +53,7 @@ export default function Home() {
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const w = window as any;
-    setVoiceOk(Boolean(w.SpeechRecognition || w.webkitSpeechRecognition));
-    setReady(true);
+    setVoiceOk(Boolean(navigator.mediaDevices && "MediaRecorder" in window));
   }, []);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, busy]);
 
@@ -92,34 +92,75 @@ export default function Home() {
     );
   }
 
+  // Dictation uses the browser's own speech service when it works. Some browsers do not have one or block it,
+  // so then the app records the voice itself and Gemini writes it down (/api/transcribe).
   function toggleMic() {
+    if (transcribing) return;
+    setError("");
+    if (listening) {
+      if (recorder.current) finishRecording(); else recRef.current?.stop();
+      return;
+    }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const w = window as any;
     const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
-    if (!SR) return;
-    if (listening) { recRef.current?.stop(); return; }
-    setError("");
+    if (!SR || speechBlocked.current) { record(); return; }
     const rec = new SR();
     rec.lang = "en-IN";
     rec.continuous = true;      // keeps listening through your thinking pauses
     rec.interimResults = true;
     baseInput.current = input ? input + " " : "";
+    let failed = false;
     rec.onresult = (ev: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
       let text = "";
       for (let i = 0; i < ev.results.length; i++) text += ev.results[i][0].transcript;
       setInput(baseInput.current + text);
     };
-    rec.onend = () => setListening(false);
+    rec.onend = () => { if (!failed) setListening(false); };
     rec.onerror = (ev: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+      failed = true;
       setListening(false);
-      if (ev.error !== "aborted") setError(MIC_ERRORS[ev.error] ?? `Dictation stopped (${ev.error}).`);
+      if (["network", "service-not-allowed", "language-not-supported"].includes(ev.error)) {
+        speechBlocked.current = true;
+        record();
+      } else if (ev.error !== "aborted") setError(MIC_ERRORS[ev.error] ?? `Dictation stopped (${ev.error}).`);
     };
     recRef.current = rec;
     try {
       rec.start();
       setListening(true);
+    } catch {
+      speechBlocked.current = true;
+      record();
+    }
+  }
+
+  async function record() {
+    try {
+      recorder.current = await startRecording(MAX_RECORDING_S, () => finishRecording());
+      setListening(true);
     } catch (e) {
-      setError(`Could not start the microphone: ${(e as Error).message}`);
+      setError(MIC_ERRORS[(e as Error).name] ?? `Could not start the microphone: ${(e as Error).message}`);
+    }
+  }
+
+  async function finishRecording() {
+    const r = recorder.current;
+    if (!r) return;
+    recorder.current = null;
+    setListening(false); setTranscribing(true);
+    try {
+      const wav = await r.stop();
+      if (!wav) throw new Error(MIC_ERRORS["no-speech"]);
+      const res = await fetch("/api/transcribe", { method: "POST", headers: { "Content-Type": "audio/wav", "x-access-code": accessCode }, body: wav });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Could not turn that into text");
+      if (data.text) setInput((v) => (v ? `${v} ${data.text}` : data.text));
+      else setError(MIC_ERRORS["no-speech"]);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setTranscribing(false);
     }
   }
 
@@ -206,9 +247,8 @@ export default function Home() {
       {input.length > 15 && !prefs && <div className="row" style={{ marginTop: 0 }}><button onClick={summarise}>Summarise my voice note</button></div>}
       <form className="composer" onSubmit={(e) => { e.preventDefault(); send(input); }}>
         {voiceOk && <button type="button" className={`mic ${listening ? "on" : ""}`} onClick={toggleMic} aria-label="Dictate">{listening ? "■" : "🎤"}</button>}
-        <input value={input} onChange={(e) => setInput(e.target.value)} placeholder={listening ? "Listening… speak now, then press ■ and Send" : "e.g. quiet cafe near Indiranagar, 2 hours"} />
-        {!voiceOk && ready && <span className="meta" style={{ alignSelf: "center" }}>Voice needs Chrome or Edge</span>}
-        <button className="send" type="submit" disabled={busy}>Send</button>
+        <input value={input} onChange={(e) => setInput(e.target.value)} placeholder={transcribing ? "Writing down what you said…" : listening ? "Listening… speak now, then press ■" : "e.g. quiet cafe near Indiranagar, 2 hours"} />
+        <button className="send" type="submit" disabled={busy || transcribing}>Send</button>
       </form>
     </main>
   );

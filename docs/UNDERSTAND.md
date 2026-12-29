@@ -42,7 +42,7 @@ After each reply, code pulls out the factual claims: bold place names, minutes, 
 - With so few queries it is easy to overfit, so it also reports a leave-one-out score: weights chosen on the other queries, tested on the one left out. Only trust a gain that shows up there.
 
 ## Voice
-The browser's Web Speech API turns speech into text. `continuous` mode keeps listening through pauses. The "summarise" step asks the model for JSON that must match a schema, so the result is a clean preferences object, not free text.
+The browser's Web Speech API turns speech into text. `continuous` mode keeps listening through pauses. Some browsers block that service, so then the app records the voice and Gemini writes it down (app/api/transcribe). The "summarise" step asks the model for JSON that must match a schema, so the result is a clean preferences object, not free text.
 
 ## Guardrails
 - System prompt forbids stating facts that did not come from a tool.

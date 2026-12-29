@@ -9,10 +9,11 @@ export function hasAccess(req: NextRequest): boolean {
 }
 
 // Global cap across all users, counted from the events table (works across serverless instances).
-export async function underDailyCap(): Promise<boolean> {
-  const cap = parseInt(process.env.DAILY_QUERY_CAP || "150", 10);
+export async function underDailyCap(
+  types = ["chat", "voice_summary"], cap = parseInt(process.env.DAILY_QUERY_CAP || "150", 10)
+): Promise<boolean> {
   const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
   const { count } = await db().from("events").select("id", { count: "exact", head: true })
-    .in("type", ["chat", "voice_summary"]).gte("created_at", since);
+    .in("type", types).gte("created_at", since);
   return (count ?? 0) < cap;
 }

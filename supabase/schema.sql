@@ -15,7 +15,7 @@ create table if not exists place_notes (
   created_at timestamptz default now()
 );
 
--- Telemetry. type is one of: chat, tool_call, feedback, voice_summary.
+-- Telemetry. type is one of: chat, tool_call, feedback, voice_summary, transcription.
 create table if not exists events (
   id uuid primary key default gen_random_uuid(),
   session_id text,

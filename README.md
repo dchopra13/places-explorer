@@ -90,7 +90,7 @@ Results of the first full run (28 and 29 December 2026, details in `evals/report
 - "Open now" only; no booking.
 - With a demo key, live routes cover the 4 most promising places per request; the rest are estimated and marked as such.
 - The grounding check reads names, numbers and opening status. It does not judge opinions such as "cosy".
-- Speech recognition works best in Chrome and Edge.
+- Voice uses the browser's speech service. Where that is missing or blocked, the app records up to a minute and Gemini transcribes it; the audio is not stored.
 - On Gemini's free tier, Google may use what you send to improve its products.
 - Google place content is not stored in the database, only place ids, your own notes (with the names you saved) and our scores. The eval files on your machine do contain it and are git-ignored.
 
