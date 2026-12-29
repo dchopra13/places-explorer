@@ -2,7 +2,7 @@
 
 An AI agent that recommends places to go (food, cafes, outdoors, nightlife) based on the vibe you want, how far you will travel, and what you liked before. Works for any city. Runs entirely on free tiers.
 
-**Live demo:** _add your Vercel link_  |  **2-min video:** _add link_
+**Live demo:** https://places-explorer-vf.vercel.app
 
 ## What it does
 - You type or dictate a request: "quiet cafe near Indiranagar for 2 hours, open now".
