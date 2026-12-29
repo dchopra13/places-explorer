@@ -22,6 +22,16 @@ function Rich({ text }: { text: string }) {
   return <>{text.replace(/^\s*[*-] /gm, "• ").split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part))}</>;
 }
 
+// Why dictation stopped, in words the user can act on.
+const MIC_ERRORS: Record<string, string> = {
+  "not-allowed": "Microphone access is blocked. Click the icon next to the web address, allow the microphone, then reload the page.",
+  "service-not-allowed": "This browser does not allow speech recognition here. Open the site in Chrome or Edge.",
+  "audio-capture": "No microphone was found. Check that one is connected and chosen in your system settings.",
+  "network": "This browser could not reach its speech service. Open the site in Chrome or Edge and check your connection.",
+  "no-speech": "I did not hear anything. Check the right microphone is selected, then try again.",
+  "language-not-supported": "This browser does not support English (India) dictation. Try Chrome.",
+};
+
 export default function Home() {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
@@ -30,6 +40,7 @@ export default function Home() {
   const [loc, setLoc] = useState<{ lat: number; lng: number } | null>(null);
   const [listening, setListening] = useState(false);
   const [voiceOk, setVoiceOk] = useState(false);
+  const [ready, setReady] = useState(false);
   const [prefs, setPrefs] = useState<Prefs | null>(null);
   const [rated, setRated] = useState<Record<string, boolean>>({});
   const [accessCode, setAccessCode] = useState("");
@@ -42,6 +53,7 @@ export default function Home() {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const w = window as any;
     setVoiceOk(Boolean(w.SpeechRecognition || w.webkitSpeechRecognition));
+    setReady(true);
   }, []);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, busy]);
 
@@ -86,6 +98,7 @@ export default function Home() {
     const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!SR) return;
     if (listening) { recRef.current?.stop(); return; }
+    setError("");
     const rec = new SR();
     rec.lang = "en-IN";
     rec.continuous = true;      // keeps listening through your thinking pauses
@@ -97,10 +110,17 @@ export default function Home() {
       setInput(baseInput.current + text);
     };
     rec.onend = () => setListening(false);
-    rec.onerror = () => setListening(false);
+    rec.onerror = (ev: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+      setListening(false);
+      if (ev.error !== "aborted") setError(MIC_ERRORS[ev.error] ?? `Dictation stopped (${ev.error}).`);
+    };
     recRef.current = rec;
-    rec.start();
-    setListening(true);
+    try {
+      rec.start();
+      setListening(true);
+    } catch (e) {
+      setError(`Could not start the microphone: ${(e as Error).message}`);
+    }
   }
 
   async function summarise() {
@@ -186,7 +206,8 @@ export default function Home() {
       {input.length > 15 && !prefs && <div className="row" style={{ marginTop: 0 }}><button onClick={summarise}>Summarise my voice note</button></div>}
       <form className="composer" onSubmit={(e) => { e.preventDefault(); send(input); }}>
         {voiceOk && <button type="button" className={`mic ${listening ? "on" : ""}`} onClick={toggleMic} aria-label="Dictate">{listening ? "■" : "🎤"}</button>}
-        <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="e.g. quiet cafe near Indiranagar, 2 hours" />
+        <input value={input} onChange={(e) => setInput(e.target.value)} placeholder={listening ? "Listening… speak now, then press ■ and Send" : "e.g. quiet cafe near Indiranagar, 2 hours"} />
+        {!voiceOk && ready && <span className="meta" style={{ alignSelf: "center" }}>Voice needs Chrome or Edge</span>}
         <button className="send" type="submit" disabled={busy}>Send</button>
       </form>
     </main>
