@@ -4,7 +4,7 @@ import { CONFIG } from "../../../lib/config";
 import { hasAccess, underDailyCap } from "../../../lib/guard";
 import { friendlyError, llm } from "../../../lib/llm";
 import { logEvent } from "../../../lib/supabase";
-import { checkGrounding } from "../../../lib/grounding";
+import { checkGrounding, mentionedPicks } from "../../../lib/grounding";
 import { TOOL_DEFS, runTool } from "../../../lib/tools";
 import type { Note } from "../../../lib/tools/notes";
 import type { Pick, RankingTrace } from "../../../lib/tools/recommend";
@@ -18,8 +18,10 @@ Rules you must follow:
 - Only state hours, ratings, prices, distances or travel times that appear in a tool result. Never invent places.
 - If no location (area name or coordinates) is available, ask ONE short clarifying question, then wait.
 - If the tool returns no picks or an error, say so plainly and suggest one way to adjust the request.
-- Explain briefly why each pick matches (vibe, travel time, rating, the user's own notes). The app already shows cards with details, so keep your reply under 120 words and do not repeat every field.
-- Write place names in **bold**, and nothing else in bold. Give travel times and ratings exactly as the tool returned them.
+- Explain briefly why each pick matches (vibe, travel time, rating, the user's own notes). The app already shows cards with details, so keep your reply under 120 words and do not repeat every field. With more than 4 picks, give each one a single short line.
+- Mention every returned pick that fits the request. Leave out one that clearly does not. If fewer fit than the user asked for, say how many you found.
+- If a pick is closed now and the user may want to go soon, say so.
+- Write place names in **bold**, and nothing else in bold. Give travel times and ratings exactly as the tool returned them. Travel time is measured from the place in travelFrom ("you" means the user), so never call it the distance from the user when it is not.
 - When the user says they liked or disliked a place, call save_feedback.
 - Prices are Google's 1 to 4 levels, not rupee amounts.`;
 
@@ -43,7 +45,7 @@ export async function POST(req: NextRequest) {
       ? `${SYSTEM}\n- The user is usually in ${home}. When they name an area without a city, pass "${home}" as the city. A city alone is not enough to search: still ask for an area if they gave no place at all.`
       : SYSTEM;
     const system = body.location
-      ? `${SYSTEM}\n\nThe user's current coordinates are lat ${body.location.lat}, lng ${body.location.lng}. Pass them to recommend_places unless the user names an area.`
+      ? `${SYSTEM}\n\nThe user's current coordinates are lat ${body.location.lat}, lng ${body.location.lng}. Always pass them to recommend_places, also when the user names an area: travel time is then measured from the user.`
       : base;
 
     const contents: Content[] = history.map((m) => ({ role: m.role === "user" ? "user" : "model", parts: [{ text: m.content }] }));
@@ -79,6 +81,11 @@ export async function POST(req: NextRequest) {
       });
       contents.push({ role: "user", parts: results });
     }
+
+    // Cards follow the reply: latest version of each place it names, best score first. If it names none, show the last picks.
+    const latest = [...new Map(evidencePicks.map((p) => [p.id, p])).values()].sort((a, b) => b.score - a.score);
+    const shown = mentionedPicks(reply, latest);
+    if (shown.length > 0) picks = shown;
 
     const latencyMs = Date.now() - started;
     // A follow-up answered without a tool call can only repeat earlier turns, so those count as evidence then.

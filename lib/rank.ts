@@ -15,8 +15,9 @@ export function ratingScore(rating?: number, count?: number): number {
   return clamp((adj - 3) / 2);
 }
 
-export function travelScore(minutes: number, maxMinutes: number): number {
-  return maxMinutes > 0 ? clamp(1 - minutes / maxMinutes) : 0;
+// 1 at the near end of the allowed range, 0 at the far end. The near end is 0 unless the user set a minimum.
+export function travelScore(minutes: number, maxMinutes: number, minMinutes = 0): number {
+  return maxMinutes > minMinutes ? clamp(1 - (minutes - minMinutes) / (maxMinutes - minMinutes)) : 0;
 }
 
 export function vibeScore(cosineSim: number): number {
@@ -35,14 +36,16 @@ export function totalScore(parts: Parts, w: Weights = CONFIG.weights): number {
   return w.vibe * parts.vibe + w.rating * parts.rating + w.travel * parts.travel + w.liked * parts.liked;
 }
 
-// Hard rules first (disliked, too far), then score, then place id so ties never reorder.
-export function eligible(c: Scorable, maxMinutes: number): boolean {
-  return !c.disliked && c.travelMin <= maxMinutes;
+// Hard rules first (disliked, too far, too close), then score, then place id so ties never reorder.
+export function eligible(c: Scorable, maxMinutes: number, minMinutes = 0): boolean {
+  return !c.disliked && c.travelMin <= maxMinutes && c.travelMin >= minMinutes;
 }
 
-export function rankCandidates<T extends Scorable>(cands: T[], maxMinutes: number, w: Weights = CONFIG.weights): (T & { score: number })[] {
+export function rankCandidates<T extends Scorable>(
+  cands: T[], maxMinutes: number, w: Weights = CONFIG.weights, minMinutes = 0
+): (T & { score: number })[] {
   return cands
-    .filter((c) => eligible(c, maxMinutes))
+    .filter((c) => eligible(c, maxMinutes, minMinutes))
     .map((c) => ({ ...c, score: totalScore(c.parts, w) }))
     .sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
 }

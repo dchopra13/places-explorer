@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CONFIG } from "../lib/config";
 import { ChatResponse, csvCell, LabelledQuery, ndcg, parseCsv, runChecks, tune, usable, weightGrid } from "../lib/eval";
-import { checkGrounding } from "../lib/grounding";
-import { likedScore, rankCandidates, ratingScore, Scorable, totalScore } from "../lib/rank";
+import { checkGrounding, mentionedPicks } from "../lib/grounding";
+import { likedScore, rankCandidates, ratingScore, Scorable, totalScore, travelScore } from "../lib/rank";
 import type { Pick } from "../lib/tools/recommend";
 
 const pick = (o: Partial<Pick>): Pick => ({
-  id: "a", name: "Blue Cafe", address: "", lat: 0, lng: 0, mapsUrl: "", travelMin: 12, travelEstimated: false, score: 1,
+  id: "a", name: "Blue Cafe", address: "", lat: 0, lng: 0, mapsUrl: "", travelMin: 12, travelEstimated: false, travelFrom: "you", score: 1,
   parts: { vibe: 1, rating: 1, travel: 1, liked: 0 }, reasons: [], rating: 4.5, ratingCount: 1960, openNow: true, ...o,
 });
 const cand = (id: string, parts: Partial<Scorable["parts"]>, o: Partial<Scorable> = {}): Scorable => ({
@@ -31,6 +31,13 @@ test("ranking drops disliked and too-far places and does not depend on input ord
   assert.deepEqual(rankCandidates([...cs].reverse(), 30).map((c) => c.id), ["a", "b"]);
 });
 
+test("a minimum travel time removes nearby places and stops rewarding closeness below it", () => {
+  const cs = [cand("home", {}, { travelMin: 5 }), cand("ok", {}, { travelMin: 35 }), cand("far", {}, { travelMin: 70 })];
+  assert.deepEqual(rankCandidates(cs, 60, CONFIG.weights, 30).map((c) => c.id), ["ok"]);
+  assert.equal(travelScore(30, 60, 30), 1);
+  assert.equal(travelScore(60, 60, 30), 0);
+});
+
 const ev = { picks: [pick({}), pick({ id: "b", name: "Red Bar", travelMin: 20, rating: 4.1, ratingCount: 300, openNow: false })], noteNames: ["Old Haunt"], text: "cafe under 25 minutes" };
 test("grounding accepts facts that match the tools", () => {
   const g = checkGrounding("**Blue Cafe** is 12 min away, rated 4.5 from about 2k reviews. It is open now, well under 25 minutes.\n**Red Bar** is a 20-minute drive, like **Old Haunt**.", ev);
@@ -46,6 +53,11 @@ test("grounding catches invented places, swapped numbers, wrong hours and made-u
   assert.deepEqual(kinds("Red Bar is not open now."), []);
   assert.deepEqual(kinds("Expect to pay ₹800."), ["price"]);
   assert.equal(checkGrounding("Which area are you in?", ev).score, null);
+});
+
+test("cards follow the places a reply names", () => {
+  assert.deepEqual(mentionedPicks("Go to **Red Bar** tonight.", ev.picks).map((p) => p.id), ["b"]);
+  assert.deepEqual(mentionedPicks("Nothing fits.", ev.picks), []);
 });
 
 test("eval checks look at both the tool arguments and the picks", () => {

@@ -21,6 +21,14 @@ const PRICE = /(?:₹|\brs\.?|\binr)\s*(\d[\d,]*)|(\d[\d,]*)\s*rupees/gi;
 const OPEN = /\b(?:open\s+(?:right\s+)?now|currently\s+open)\b/i;
 const NEGATED = /\b(?:not|no|none|isn't|aren't|closed|confirm|if|whether)\b|n't\b/i;
 
+const sameName = (a: string, b: string) => a === b || ` ${a} `.includes(` ${b} `) || ` ${b} `.includes(` ${a} `);
+
+// The picks a reply actually talks about, so the cards under it always match the text.
+export function mentionedPicks(reply: string, picks: Pick[]): Pick[] {
+  const bold = [...reply.matchAll(/\*\*(.+?)\*\*/g)].map((m) => norm(m[1])).filter(Boolean);
+  return picks.filter((p) => { const n = norm(p.name); return n && bold.some((b) => sameName(n, b)); });
+}
+
 export function checkGrounding(reply: string, ev: Evidence): Grounding {
   const claims: Claim[] = [];
   const context = norm(ev.text);

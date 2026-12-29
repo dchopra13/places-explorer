@@ -2,26 +2,18 @@
 
 import { useEffect, useRef, useState } from "react";
 import { startRecording } from "../lib/recorder";
+import { Icon, Pick, PlaceCard, Reply } from "./ui";
 
-type Pick = {
-  id: string; name: string; address: string; rating?: number; ratingCount?: number; priceLevel?: number;
-  openNow?: boolean; weekdayHours?: string[]; mapsUrl: string; type?: string; travelMin: number; travelEstimated: boolean; reasons: string[];
-};
 type Grounding = { total: number; grounded: number };
 type Msg = { role: "user" | "assistant"; content: string; picks?: Pick[]; grounding?: Grounding };
 type Prefs = { summary?: string; category?: string; vibes?: string[]; area?: string; budget?: string; maxTravelMin?: number; timeAvailableMin?: number; avoid?: string[] };
 
 const EXAMPLES = [
-  "Quiet cafe to work from for 2 hours, open now",
-  "Live music tonight, lively but not too loud",
-  "Date-friendly dinner, mid budget, under 25 minutes",
-  "Something outdoors to do this evening",
+  { title: "Work from a cafe", q: "Quiet cafe to work from for 2 hours, open now" },
+  { title: "Dinner for two", q: "Date-friendly dinner, mid budget, under 25 minutes" },
+  { title: "Get out of the area", q: "Give me 5 places for family dinner more than 30 minutes away" },
+  { title: "Fresh air", q: "Something outdoors to do this evening" },
 ];
-
-// The model puts place names in **bold**; everything else is plain text.
-function Rich({ text }: { text: string }) {
-  return <>{text.replace(/^\s*[*-] /gm, "• ").split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part))}</>;
-}
 
 // Microphone problems, in words the user can act on.
 const MIC_ERRORS: Record<string, string> = {
@@ -50,12 +42,13 @@ export default function Home() {
   const [sessionId] = useState(() => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now())));
   const recRef = useRef<any>(null); // eslint-disable-line @typescript-eslint/no-explicit-any
   const baseInput = useRef("");
-  const endRef = useRef<HTMLDivElement>(null);
+  const lastAsk = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
     setVoiceOk(Boolean(navigator.mediaDevices && "MediaRecorder" in window));
   }, []);
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, busy]);
+  // Keep the newest question at the top, so its answer is read from the start.
+  useEffect(() => { lastAsk.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [messages]);
 
   async function api(path: string, body: unknown, code = accessCode): Promise<Response> {
     return fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "x-access-code": code }, body: JSON.stringify(body) });
@@ -185,71 +178,78 @@ export default function Home() {
     setRated((r) => ({ ...r, [p.id]: liked }));
   }
 
-  return (
-    <main className="wrap">
-      <h1>Places Explorer</h1>
-      <div className="sub">Tell me the vibe, how far you will go and how long you have. {loc ? "Using your location." : "Name an area, or share your location."}</div>
-      <div className="row" style={{ marginTop: 0, marginBottom: 10 }}>
-        <button onClick={useMyLocation}>{loc ? "Location set" : "Use my location"}</button>
-      </div>
-      {messages.length === 0 && (
-        <div className="chips">{EXAMPLES.map((e) => <button key={e} className="chip" onClick={() => send(e)}>{e}</button>)}</div>
+  const composer = (
+    <form className={`composer ${listening ? "listening" : ""}`} onSubmit={(e) => { e.preventDefault(); send(input); }}>
+      <input
+        value={input} onChange={(e) => setInput(e.target.value)} aria-label="What are you looking for?"
+        placeholder={transcribing ? "Writing down what you said…" : listening ? "Listening… press stop when done" : messages.length ? "Ask for something else" : "Quiet cafe near Koregaon Park, 2 hours"}
+      />
+      {voiceOk && (
+        <button type="button" className={`round mic ${listening ? "on" : ""}`} onClick={toggleMic} disabled={transcribing} aria-label={listening ? "Stop dictating" : "Dictate"}>
+          <Icon name={listening ? "stop" : "mic"} size={20} />
+        </button>
       )}
-      <div className="chat">
-        {messages.map((m, i) => (
-          <div key={i} className={`msg ${m.role === "user" ? "user" : "bot"}`}>
-            <Rich text={m.content} />
+      <button className="round send" type="submit" disabled={busy || transcribing || !input.trim()} aria-label="Send"><Icon name="send" size={20} /></button>
+    </form>
+  );
+
+  return (
+    <div className="app">
+      <header className="top">
+        <span className="brand"><Icon name="pin" size={22} />Places Explorer</span>
+        <button className={`btn ${loc ? "set" : ""}`} onClick={useMyLocation}>{loc ? <><Icon name="check" size={16} />Location on</> : "Use my location"}</button>
+        {messages.length > 0 && <button className="btn" onClick={() => { setMessages([]); setPrefs(null); setError(""); }} disabled={busy}><Icon name="plus" size={16} /><span>New search</span></button>}
+      </header>
+
+      <main className={messages.length === 0 ? "start" : "chat"}>
+        {messages.length === 0 && (
+          <>
+            <h1>Where do you feel like going?</h1>
+            <p className="lead">Say the mood, the area and how far you will travel. Live places and traffic, ranked around what you like.</p>
+            <div className="examples">
+              {EXAMPLES.map((e) => <button key={e.q} onClick={() => send(e.q)}><b>{e.title}</b>{e.q}</button>)}
+            </div>
+          </>
+        )}
+        {messages.map((m, i) => m.role === "user" ? <p key={i} className="ask" ref={i >= messages.length - 2 ? lastAsk : undefined}>{m.content}</p> : (
+          <section key={i} className="answer">
+            <Reply text={m.content} />
+            {m.grounding && m.grounding.total > 0 && (
+              <p className={`checked ${m.grounding.grounded < m.grounding.total ? "warn" : ""}`}><Icon name="check" size={15} />{m.grounding.grounded} of {m.grounding.total} facts match the data</p>
+            )}
             {m.picks && m.picks.length > 0 && (
               <div className="cards">
-                {m.picks.map((p) => (
-                  <div className="card" key={p.id}>
-                    <h3>{p.name}</h3>
-                    <div className="meta">{p.type ?? "Place"} · {p.address}</div>
-                    <div className="row">
-                      {p.openNow !== undefined && <span className={`badge ${p.openNow ? "ok" : ""}`}>{p.openNow ? "Open now" : "Closed now"}</span>}
-                      <span className="badge">{p.travelMin} min{p.travelEstimated ? " (est.)" : ""}</span>
-                      {p.rating && <span className="badge">{p.rating.toFixed(1)} ★ ({p.ratingCount ?? 0})</span>}
-                      {p.priceLevel !== undefined && <span className="badge">{"₹".repeat(Math.max(1, p.priceLevel))}</span>}
-                    </div>
-                    <div className="meta" style={{ marginTop: 6 }}>{p.reasons.join(" · ")}</div>
-                    <div className="row">
-                      <a href={p.mapsUrl} target="_blank" rel="noreferrer">Open in Maps</a>
-                      <button onClick={() => feedback(p, true)} aria-label={`Like ${p.name}`} aria-pressed={rated[p.id] === true}>👍</button>
-                      <button onClick={() => feedback(p, false)} aria-label={`Dislike ${p.name}`} aria-pressed={rated[p.id] === false}>👎</button>
-                      {p.id in rated && <span className="meta">Saved</span>}
-                    </div>
-                  </div>
-                ))}
+                {m.picks.map((p, n) => <PlaceCard key={p.id} pick={p} rank={n + 1} rated={rated[p.id]} onRate={(liked) => feedback(p, liked)} />)}
               </div>
             )}
-            {m.grounding && m.grounding.total > 0 && (
-              <div className="meta" style={{ marginTop: 6 }}>{m.grounding.grounded} of {m.grounding.total} facts match live data</div>
-            )}
-          </div>
+          </section>
         ))}
-        {busy && <div className="msg bot">Thinking…</div>}
-        {error && <div className="err">{error}</div>}
-        <div ref={endRef} />
+        {busy && (
+          <div className="working" role="status">
+            <p>Searching live places and checking travel times…</p>
+            <div className="ghost" /><div className="ghost" />
+          </div>
+        )}
+      </main>
+
+      <div className="dock">
+        {error && <p className="err" role="alert">{error}</p>}
+        {prefs && (
+          <div className="panel">
+            <p><b>{prefs.summary}</b></p>
+            <p className="meta">
+              {[prefs.category, prefs.area, prefs.budget, prefs.maxTravelMin && `up to ${prefs.maxTravelMin} min`, prefs.timeAvailableMin && `${prefs.timeAvailableMin} min free`, prefs.vibes?.join(", "), prefs.avoid?.length && `avoid ${prefs.avoid.join(", ")}`].filter(Boolean).join(" · ")}
+            </p>
+            <div className="actions">
+              <button className="btn primary" onClick={() => { setInput(prefs.summary ?? ""); setPrefs(null); }}>Use as request</button>
+              <button className="btn" onClick={savePrefs}>Save to my taste</button>
+              <button className="btn" onClick={() => setPrefs(null)}>Dismiss</button>
+            </div>
+          </div>
+        )}
+        {input.length > 60 && !prefs && !listening && <button className="btn tidy" onClick={summarise}>Tidy up this long request</button>}
+        {composer}
       </div>
-      {prefs && (
-        <div className="panel">
-          <strong>Heard:</strong> {prefs.summary}
-          <div className="meta">
-            {[prefs.category, prefs.area, prefs.budget, prefs.maxTravelMin && `${prefs.maxTravelMin} min max`, prefs.timeAvailableMin && `${prefs.timeAvailableMin} min available`, prefs.vibes?.length && `vibe: ${prefs.vibes.join(", ")}`, prefs.avoid?.length && `avoid: ${prefs.avoid.join(", ")}`].filter(Boolean).join(" · ")}
-          </div>
-          <div className="row">
-            <button onClick={() => { setInput(prefs.summary ?? ""); setPrefs(null); }}>Use as request</button>
-            <button onClick={savePrefs}>Save to my taste profile</button>
-            <button onClick={() => setPrefs(null)}>Dismiss</button>
-          </div>
-        </div>
-      )}
-      {input.length > 15 && !prefs && <div className="row" style={{ marginTop: 0 }}><button onClick={summarise}>Summarise my voice note</button></div>}
-      <form className="composer" onSubmit={(e) => { e.preventDefault(); send(input); }}>
-        {voiceOk && <button type="button" className={`mic ${listening ? "on" : ""}`} onClick={toggleMic} aria-label="Dictate">{listening ? "■" : "🎤"}</button>}
-        <input value={input} onChange={(e) => setInput(e.target.value)} placeholder={transcribing ? "Writing down what you said…" : listening ? "Listening… speak now, then press ■" : "e.g. quiet cafe near Indiranagar, 2 hours"} />
-        <button className="send" type="submit" disabled={busy || transcribing}>Send</button>
-      </form>
-    </main>
+    </div>
   );
 }

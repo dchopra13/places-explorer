@@ -71,7 +71,7 @@ async function main() {
   const seen = new Set(old.map((r) => `${r.query_id}|${r.place_id}`));
   const fresh = ok.flatMap(({ query, response }) => {
     const t = response!.ranking;
-    return (t?.candidates ?? []).filter((c) => eligible(c, t!.maxTravelMin) && !seen.has(`${query.id}|${c.id}`))
+    return (t?.candidates ?? []).filter((c) => eligible(c, t!.maxTravelMin, t!.minTravelMin) && !seen.has(`${query.id}|${c.id}`))
       .sort((a, b) => (a.id < b.id ? -1 : 1))
       .map((c) => ({ query_id: query.id, query: query.q, place_id: c.id, name: c.name, type: c.type, rating: c.rating, travel_min: c.travelMin, relevance: "" }));
   });

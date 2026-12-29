@@ -22,7 +22,7 @@ function main() {
   }
   const results = JSON.parse(readFileSync("evals/results.json", "utf8")) as { query: EvalQuery; response?: ChatResponse }[];
   const all: LabelledQuery[] = results.filter((r) => r.response?.ranking).map((r) => ({
-    id: r.query.id, maxTravelMin: r.response!.ranking!.maxTravelMin,
+    id: r.query.id, maxTravelMin: r.response!.ranking!.maxTravelMin, minTravelMin: r.response!.ranking!.minTravelMin,
     candidates: r.response!.ranking!.candidates, relevance: labels[r.query.id] ?? {},
   }));
   const queries = all.filter(usable);

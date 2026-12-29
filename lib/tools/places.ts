@@ -1,5 +1,6 @@
 import { CONFIG } from "../config";
 import { need } from "../env";
+import type { Bounds } from "./geocode";
 
 export type Place = {
   id: string; name: string; address: string; lat: number; lng: number;
@@ -28,7 +29,8 @@ type RawPlace = {
 };
 
 // A bias prefers nearby places but can still return famous ones far away. "strict" returns nothing outside the area.
-function area(a: { lat?: number; lng?: number; radiusM?: number; strict?: boolean }) {
+function area(a: { lat?: number; lng?: number; radiusM?: number; strict?: boolean; bounds?: Bounds }) {
+  if (a.bounds) return { locationRestriction: { rectangle: a.bounds } };
   if (a.lat === undefined || a.lng === undefined) return {};
   const radius = Math.min(a.radiusM ?? 5000, 50000);
   return a.strict
@@ -42,7 +44,7 @@ function box(lat: number, lng: number, radiusM: number) {
 }
 
 export async function searchPlaces(args: {
-  query: string; lat?: number; lng?: number; radiusM?: number; strict?: boolean; openNow?: boolean; maxResults?: number;
+  query: string; lat?: number; lng?: number; radiusM?: number; strict?: boolean; bounds?: Bounds; openNow?: boolean; maxResults?: number;
 }): Promise<Place[]> {
   const res = await fetch("https://places.googleapis.com/v1/places:searchText", {
     method: "POST",

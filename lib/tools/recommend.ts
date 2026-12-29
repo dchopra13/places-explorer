@@ -1,18 +1,18 @@
 import { CONFIG, TravelMode, Weights } from "../config";
-import { geocode } from "./geocode";
+import { Bounds, geocode } from "./geocode";
 import { searchPlaces, Place } from "./places";
-import { estimateTravel, Travel, travelTimes } from "./travel";
+import { estimateTravel, haversineM, Travel, travelTimes } from "./travel";
 import { embed, cosine } from "./embeddings";
 import { likedMap, matchNotes, Note } from "./notes";
 import { likedScore, Parts, rankCandidates, ratingScore, travelScore, vibeScore } from "../rank";
 
 export type RecommendInput = {
   query: string; vibe?: string; area?: string; city?: string; lat?: number; lng?: number;
-  maxTravelMin?: number; mode?: TravelMode; openNow?: boolean; maxPriceLevel?: number;
+  maxTravelMin?: number; minTravelMin?: number; count?: number; insideAreaOnly?: boolean; mode?: TravelMode; openNow?: boolean; maxPriceLevel?: number;
 };
 
 export type Pick = Place & {
-  travelMin: number; travelEstimated: boolean; score: number; parts: Parts; reasons: string[];
+  travelMin: number; travelEstimated: boolean; travelFrom: string; score: number; parts: Parts; reasons: string[];
 };
 
 export type RecommendResult = {
@@ -21,7 +21,7 @@ export type RecommendResult = {
 
 // Every scored candidate, not only the picks. Telemetry and the weight tuner need the ones that lost too.
 export type RankingTrace = {
-  weights: Weights; maxTravelMin: number; mode: TravelMode;
+  weights: Weights; maxTravelMin: number; minTravelMin: number; mode: TravelMode;
   candidates: {
     id: string; name: string; type?: string; rating?: number; travelMin: number; travelEstimated: boolean;
     disliked: boolean; parts: Parts; picked: boolean;
@@ -30,35 +30,59 @@ export type RankingTrace = {
 
 export async function recommendPlaces(input: RecommendInput, onTrace?: (t: RankingTrace) => void): Promise<RecommendResult> {
   const mode = input.mode ?? "drive";
-  const maxMin = input.maxTravelMin ?? 30;
+  const minMin = input.minTravelMin ?? 0;
 
-  // 1. Work out where "here" is. A named area wins over the device location.
-  let origin: { lat: number; lng: number; label: string } | undefined;
+  // 1. Work out where to look (the named area, else around the user) and where travel starts (the user, else the area).
+  let centre: Spot | undefined;
+  let bounds: Bounds | undefined;
   const hasCoords = typeof input.lat === "number" && typeof input.lng === "number";
   if (input.area || (input.city && !hasCoords)) {
     const g = await geocode([input.area, input.city].filter(Boolean).join(", "));
-    if (g) origin = { lat: g.lat, lng: g.lng, label: g.formattedAddress };
+    if (g) centre = { lat: g.lat, lng: g.lng, label: g.formattedAddress };
+    if (input.area) bounds = g?.bounds;
   }
-  if (!origin && !input.area && hasCoords) origin = { lat: input.lat!, lng: input.lng!, label: "your location" };
-  if (!origin) {
+  const user: Spot | undefined = hasCoords ? { lat: input.lat!, lng: input.lng!, label: "you" } : undefined;
+  if (!input.area && user) centre = user;
+  if (!centre) {
     return { picks: [], tasteContext: [], error: input.area ? `Could not find the area "${input.area}".` : "I need a location: an area name or the user's coordinates." };
   }
 
-  // Search near the origin. If every place found is beyond the travel limit, search once more strictly inside it.
-  const near = await searchAndRank(input, origin, mode, maxMin, false);
-  const best = near.tooFar ? await searchAndRank(input, origin, mode, maxMin, true) : near;
+  const origin = user && haversineM(user, centre) <= CONFIG.sameTripKm * 1000 ? user : centre;
+  const elsewhere = origin !== centre;
+  const defaultMax = minMin ? minMin + 30 : elsewhere ? 120 : 30; // someone who names an area has accepted the trip there
+  const maxMin = input.maxTravelMin && input.maxTravelMin > minMin ? input.maxTravelMin : defaultMax;
+
+  // Search near the centre. If every place found is beyond the travel limit, search once more strictly inside it.
+  const run = (where: { strict?: boolean; bounds?: Bounds }) => searchAndRank(input, centre, origin, mode, minMin, maxMin, where);
+  let best: Ranked;
+  if (input.insideAreaOnly && bounds) {
+    best = await run({ bounds });
+    if (best.result.picks.length === 0) {
+      best = await run({});
+      best.result.note = `Nothing suitable inside ${input.area}. These are nearby instead.`;
+    }
+  } else {
+    best = await run({});
+    if (best.tooFar && !elsewhere) best = await run({ strict: true });
+  }
   if (best.trace) onTrace?.(best.trace);
   return best.result;
 }
 
+type Spot = { lat: number; lng: number; label: string };
+type Ranked = { result: RecommendResult; trace?: RankingTrace; tooFar?: boolean };
+
 async function searchAndRank(
-  input: RecommendInput, origin: { lat: number; lng: number; label: string }, mode: TravelMode, maxMin: number, strict: boolean
-): Promise<{ result: RecommendResult; trace?: RankingTrace; tooFar?: boolean }> {
+  input: RecommendInput, centre: Spot, origin: Spot, mode: TravelMode, minMin: number, maxMin: number,
+  { strict, bounds }: { strict?: boolean; bounds?: Bounds }
+): Promise<Ranked> {
+  const count = Math.min(input.count ?? CONFIG.topN, CONFIG.maxPicks);
+  const maxResults = count > 5 || minMin > 0 ? CONFIG.maxCandidatesWide : CONFIG.maxCandidates;
   // 2. Live search (facts come from Google, never from the model).
   // The strict area is half as wide: roads wind and traffic is slow, so its edge should really be reachable in time.
-  const radiusM = Math.max(500, maxMin * CONFIG.speed[mode] * (strict ? 0.5 : 1));
+  const radiusM = centre !== origin ? CONFIG.areaRadiusM : Math.max(500, maxMin * CONFIG.speed[mode] * (strict ? 0.5 : 1));
   const textQuery = [input.query, input.vibe].filter(Boolean).join(" ");
-  let candidates = await searchPlaces({ query: textQuery, lat: origin.lat, lng: origin.lng, radiusM, strict, openNow: input.openNow });
+  let candidates = await searchPlaces({ query: textQuery, lat: centre.lat, lng: centre.lng, radiusM, strict, bounds, maxResults, openNow: input.openNow });
   if (typeof input.maxPriceLevel === "number") {
     candidates = candidates.filter((p) => p.priceLevel === undefined || p.priceLevel <= input.maxPriceLevel!);
   }
@@ -78,7 +102,7 @@ async function searchAndRank(
     parts: {
       vibe: vibeScore(taste.vibe[i]),
       rating: ratingScore(place.rating, place.ratingCount),
-      travel: travelScore(travel[place.id].minutes, maxMin),
+      travel: travelScore(travel[place.id].minutes, maxMin, minMin),
       liked: likedScore(rated[place.id], taste.toLiked[i], taste.toDisliked[i]),
     },
   }));
@@ -86,23 +110,24 @@ async function searchAndRank(
   // 5. A first ranking on estimated travel decides which places get live, traffic-aware routes first.
   //    Then everything is scored again with the live times.
   const estimates = Object.fromEntries(candidates.map((p) => [p.id, estimateTravel(origin, p, mode)]));
-  const first = rankCandidates(score(estimates), maxMin).map((c) => c.place);
+  const first = rankCandidates(score(estimates), maxMin, CONFIG.weights, minMin).map((c) => c.place);
   const order = [...first, ...candidates.filter((p) => !first.includes(p))];
   const scorable = score(await travelTimes(origin, order, mode));
-  const top = rankCandidates(scorable, maxMin).slice(0, CONFIG.topN);
+  const top = rankCandidates(scorable, maxMin, CONFIG.weights, minMin).slice(0, count);
 
+  const from = origin.label === "you" ? "you" : input.area ?? input.city ?? origin.label;
   const picks: Pick[] = top.map(({ place: p, travelMin, travelEstimated, score, parts, similarTo }) => {
-    const reasons = [`${travelMin} min ${mode.replace("_", "-")}${travelEstimated ? " (estimated)" : ""}`];
+    const reasons = [`${travelMin} min ${mode.replace("_", "-")} from ${from}${travelEstimated ? " (estimated)" : ""}`];
     if (p.rating) reasons.push(`${p.rating.toFixed(1)} stars from ${p.ratingCount ?? 0} ratings`);
     if (parts.vibe > 0.5) reasons.push("strong match for the vibe you asked for");
     if (rated[p.id] === true) reasons.push("you liked it before");
     else if (parts.liked >= 0.3 && similarTo) reasons.push(`similar to ${similarTo}, which you liked`);
-    return { ...p, travelMin, travelEstimated, score, parts, reasons };
+    return { ...p, travelMin, travelEstimated, travelFrom: from, score, parts, reasons };
   });
 
   const picked = new Set(picks.map((p) => p.id));
   const trace: RankingTrace = {
-    weights: CONFIG.weights, maxTravelMin: maxMin, mode,
+    weights: CONFIG.weights, maxTravelMin: maxMin, minTravelMin: minMin, mode,
     candidates: scorable.map((c) => ({
       id: c.id, name: c.place.name, type: c.place.type, rating: c.place.rating, travelMin: c.travelMin,
       travelEstimated: c.travelEstimated, disliked: c.disliked, parts: c.parts, picked: picked.has(c.id),
@@ -112,7 +137,9 @@ async function searchAndRank(
     trace, tooFar: scorable.every((c) => c.travelMin > maxMin),
     result: {
       origin, picks, tasteContext: taste.notes.slice(0, 3),
-      note: picks.length === 0 ? "Places were found but none are within the travel-time limit." : undefined,
+      note: picks.length === 0
+        ? `Places were found but none are ${minMin ? `between ${minMin} and ${maxMin}` : `within ${maxMin}`} minutes away.`
+        : picks.length < count && input.count ? `Only ${picks.length} places fit.` : undefined,
     },
   };
 }

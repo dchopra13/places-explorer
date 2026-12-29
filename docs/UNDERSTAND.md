@@ -17,9 +17,14 @@ Why: the model is good at understanding the request and explaining; it is bad at
 score = 0.30 vibe + 0.30 rating + 0.25 travel + 0.15 liked. Each factor is between 0 and 1.
 - **Vibe**: how close the place description is to the request, from embeddings.
 - **Rating**: shrunk toward 4.0 when there are few reviews, so a 4.9 from 3 reviews does not beat a 4.6 from 2,000.
-- **Travel**: 1 at zero minutes, 0 at your limit.
+- **Travel**: 1 at zero minutes (or at the minimum you set), 0 at your limit.
 - **Liked**: 1 if you liked this exact place, up to 0.6 if it resembles places you liked, less if it resembles places you disliked.
-Disliked places and places beyond the limit are removed before scoring. Ties break on place id. The model plays no part in the order, so the same inputs always give the same ranking.
+Disliked places and places outside the travel limits are removed before scoring. Ties break on place id. The model plays no part in the order, so the same inputs always give the same ranking.
+
+## Where it looks and where travel starts (lib/tools/recommend.ts)
+- "Near Koregaon Park" starts the search there. "In Koregaon Park" uses the area's own boundary from Google as a hard limit.
+- If you shared your location, travel time is measured from you, even when you name another area. If that area is over 80 km away, it is measured from the area instead.
+- It works in any city. Your notes matter most where you wrote them, but a similar place in a new city still gets a boost.
 
 ## Travel time (lib/tools/travel.ts)
 The app asks Google's route matrix for all places in one call. If the key is not allowed to use it (the free demo key may not be), it asks for single live routes for the 4 most promising places and estimates the rest from distance. Estimates are scaled by how wrong they were for the 4 live ones, and are labelled "estimated".

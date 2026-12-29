@@ -9,15 +9,18 @@ import { geocode } from "./geocode";
 export const TOOLS = {
   recommend_places: {
     description:
-      "Find and rank places to go (restaurants, cafes, parks, activities) using live Google Places data, traffic-aware travel time and the user's own notes. Returns up to 3 picks with reasons. Use this for any 'where should I go' request. Never invent places, ratings, hours or travel times.",
+      "Find and rank places to go (restaurants, cafes, parks, activities) using live Google Places data, traffic-aware travel time and the user's own notes. Returns ranked picks with reasons: 3 unless count says otherwise. Use this for any 'where should I go' request. Never invent places, ratings, hours or travel times.",
     input: z.object({
       query: z.string().describe("What the user wants, e.g. 'quiet cafe to work from' or 'live music bar'."),
       vibe: z.string().optional().describe("Mood or atmosphere words, e.g. 'cosy, not crowded, good for conversation'."),
-      area: z.string().optional().describe("Neighbourhood or landmark to search near, e.g. 'Indiranagar'. Overrides lat/lng."),
+      area: z.string().optional().describe("Neighbourhood or landmark to search near, e.g. 'Indiranagar'. Places are looked for here; travel time is still measured from lat/lng when given."),
+      insideAreaOnly: z.boolean().optional().describe("True when the user wants places IN the named area, e.g. 'in Koregaon Park' or 'only Koregaon Park'. Leave out for 'near' or 'around'."),
+      count: z.number().int().min(1).max(10).optional().describe("How many places the user asked for, e.g. 10 for '5-10 places'. Default 3."),
       city: z.string().optional().describe("City name, e.g. 'Bengaluru'."),
       lat: z.number().optional().describe("User's latitude if known."),
       lng: z.number().optional().describe("User's longitude if known."),
       maxTravelMin: z.number().min(1).optional().describe("Maximum travel time in minutes. Default 30."),
+      minTravelMin: z.number().min(0).optional().describe("Minimum travel time in minutes, when the user wants to get away, e.g. 30 for 'more than 30 minutes away'. "),
       mode: z.enum(["drive", "two_wheeler", "transit", "bicycle", "walk"]).optional().describe("Travel mode. Default drive."),
       openNow: z.boolean().optional().describe("Only places open right now."),
       maxPriceLevel: z.number().optional().describe("1 (cheap) to 4 (very expensive)."),

@@ -6,7 +6,8 @@ An AI agent that recommends places to go (food, cafes, outdoors, nightlife) base
 
 ## What it does
 - You type or dictate a request: "quiet cafe near Indiranagar for 2 hours, open now".
-- The agent finds live places (Google Places), gets traffic-aware travel times (Google Routes), ranks them with a deterministic four-factor score, and returns up to 3 picks with reasons.
+- The agent finds live places (Google Places), gets traffic-aware travel times (Google Routes), ranks them with a deterministic four-factor score, and returns 3 picks with reasons, or up to 10 if you ask.
+- It understands limits: open now, budget, travel mode, a maximum or minimum travel time, and "in" an area as opposed to "near" it.
 - It knows your taste: your own venue notes are embedded, stored in Supabase pgvector and retrieved for each request (RAG). They shape the ranking and the explanation.
 - Every reply is checked: place names, minutes, ratings and "open now" claims are compared with the tool results.
 - The same 4 tools are exposed through a stdio MCP server, so Claude Desktop, Claude Code or any MCP client can use them.
@@ -83,7 +84,7 @@ Results of the first full run (28 and 29 December 2026, details in `evals/report
 | Ranking quality with current weights (NDCG@3) | 0.757 |
 | Best tuned weights, on held-out queries | 0.755 |
 
-- The two failures were location bugs, fixed after this run: an area name that matched another city, and searches that returned famous places far beyond the travel limit. The full set has not been run again since.
+- The two failures were location bugs, fixed after this run: an area name that matched another city, and searches that returned famous places far beyond the travel limit. The full set has not been run again since. Later changes (list length, minimum travel time, strict areas) came after this run too.
 - Tuning gave no gain on held-out queries, so the original weights were kept. The 106 places were graded by an AI model, not by a person.
 
 ## Limits

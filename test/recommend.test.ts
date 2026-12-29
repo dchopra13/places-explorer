@@ -19,7 +19,11 @@ test("searches again inside the limit only when everything found is too far", as
     const input = { query: "view", lat: 12.9, lng: 77.6, maxTravelMin: 20 };
     assert.deepEqual((await recommendPlaces(input)).picks.map((p) => p.id), ["near"]);
     assert.equal(strictSearches, 1);
+    // An area named while standing about 9 km away: look there, but measure travel from the user.
     nearby = true;
+    const there = await recommendPlaces({ query: "view", area: "Somewhere", lat: 12.83, lng: 77.6 });
+    assert.equal(there.picks[0].travelFrom, "you");
+    assert.ok(there.picks[0].travelMin >= 20, `measured ${there.picks[0].travelMin} min`);
     assert.deepEqual((await recommendPlaces(input)).picks.map((p) => p.id), ["near"]);
     assert.equal(strictSearches, 1);
   } finally {

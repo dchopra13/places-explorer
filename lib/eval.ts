@@ -48,19 +48,19 @@ export function percentile(xs: number[], p: number): number {
 
 // ---- Weight tuning ----
 
-export type LabelledQuery = { id: string; maxTravelMin: number; candidates: Scorable[]; relevance: Record<string, number> };
+export type LabelledQuery = { id: string; maxTravelMin: number; minTravelMin?: number; candidates: Scorable[]; relevance: Record<string, number> };
 
 // NDCG@3: 1.0 means the three best-labelled places are on top in the best order.
 export function ndcg(q: LabelledQuery, w: Weights, k = 3): number {
   const dcg = (rels: number[]) => rels.slice(0, k).reduce((s, r, i) => s + (2 ** r - 1) / Math.log2(i + 2), 0);
-  const ranked = rankCandidates(q.candidates, q.maxTravelMin, w).map((c) => q.relevance[c.id]);
+  const ranked = rankCandidates(q.candidates, q.maxTravelMin, w, q.minTravelMin).map((c) => q.relevance[c.id]);
   const ideal = dcg([...ranked].sort((a, b) => b - a));
   return ideal ? dcg(ranked) / ideal : 0;
 }
 
 // A query can only teach us about weights if every candidate is labelled and the labels differ.
 export function usable(q: LabelledQuery): boolean {
-  const rels = q.candidates.filter((c) => eligible(c, q.maxTravelMin)).map((c) => q.relevance[c.id]);
+  const rels = q.candidates.filter((c) => eligible(c, q.maxTravelMin, q.minTravelMin)).map((c) => q.relevance[c.id]);
   return rels.length > 1 && rels.every((r) => r !== undefined) && new Set(rels).size > 1;
 }
 
