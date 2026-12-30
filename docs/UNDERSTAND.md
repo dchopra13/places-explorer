@@ -57,7 +57,7 @@ The browser's Web Speech API turns speech into text. `continuous` mode keeps lis
 
 ## Questions to be ready for
 0. Did you tune the weights? (Yes. The tuner tried 969 combinations. The best one looked better, 0.826 against 0.757, but on queries it had not seen it scored 0.755, so that gain was overfitting and I kept the original weights. The places were graded by an AI model; grading them by hand is the next step.)
-0b. What did the eval find? (18 of 20 passed. "MG Road metro" matched a station in Gurugram, and a sunrise search returned hills over an hour away. I added a home city, and a second search strictly inside the travel limit when the first finds only far places.)
+0b. What did the eval find? (The first run passed 18 of 20, and after fixes the same set passed 20 of 20. I fixed those bugs knowing the questions, so new questions would be the real test. "MG Road metro" matched a station in Gurugram, and a sunrise search returned hills over an hour away. I added a home city, and a second search strictly inside the travel limit when the first finds only far places.)
 1. Why RAG for taste but live tools for facts? (Taste is private and slow-changing; hours and ratings change daily and must be fresh.)
 2. Why MCP? (Reuse the same tools across clients without rewriting glue code.)
 3. How do you stop hallucinated places? (Facts only from tools, a rule-based check on every reply, eval set. The check detects and logs a bad claim; it does not rewrite the reply.)

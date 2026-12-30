@@ -74,18 +74,18 @@ Import the repository at https://vercel.com/new and add the variables from `.env
 2. Open `evals/labels.csv` and grade the `relevance` column: 0 bad, 1 ok, 2 great.
 3. `npm run tune` tries 969 weight combinations and compares them by NDCG@3, including on queries it did not see.
 
-Results of the first full run (28 and 29 December 2026, details in `evals/report.md` and `evals/tuning.md`):
+Results (details in `evals/report-first-run.md`, `evals/report.md` and `evals/tuning.md`):
 
-| | Result |
-|---|---|
-| Queries passing every check | 18 of 20 |
-| Factual claims matching tool results | 161 of 161 |
-| Median latency | 7.0 s |
-| Ranking quality with current weights (NDCG@3) | 0.757 |
-| Best tuned weights, on held-out queries | 0.755 |
+| | First run, 28 and 29 Dec 2026 | After fixes, 30 Dec 2026 |
+|---|---|---|
+| Queries passing every check | 18 of 20 | 20 of 20 |
+| Factual claims matching tool results | 161 of 161 | 192 of 192 |
+| Median latency | 7.0 s | 14.5 s |
 
-- The two failures were location bugs, fixed after this run: an area name that matched another city, and searches that returned famous places far beyond the travel limit. The full set has not been run again since. Later changes (list length, minimum travel time, strict areas) came after this run too.
-- Tuning gave no gain on held-out queries, so the original weights were kept. The 106 places were graded by an AI model, not by a person.
+- The first run failed on two location bugs: an area name that matched another city, and searches that returned famous places far beyond the travel limit. Both were fixed before the second run. The queries and checks were the same.
+- The fixes were made with these 20 queries in view, so 20 of 20 shows the known problems are solved. It does not predict the pass rate on new questions.
+- The second run was slower while search time stayed at about 3 s. The extra time was in the Gemini calls, whose speed varies on the free tier.
+- Weight tuning (first run): current weights scored 0.757 NDCG@3 and the best tuned weights 0.755 on held-out queries, so the original weights were kept. The 106 places were graded by an AI model, not by a person.
 
 ## Limits
 - "Open now" only; no booking.
